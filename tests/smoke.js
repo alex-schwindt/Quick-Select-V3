@@ -273,6 +273,24 @@ async function homeAndPages(page) {
             else pass(`${view} page renders`);
         } catch (e) { fail(`${view} page renders`, e.message); }
     }
+
+    // Browser Back / Forward step through HHpro's pages (app.js history)
+    try {
+        await page.ev(`HHpro.App.showView('main')`);
+        await page.ev(`HHpro.App.showView('calculators')`);
+        await page.ev(`HHpro.App.showView('calculators')`);          // re-render: no extra entry
+        await page.ev(`history.back()`);
+        await sleep(600);
+        const back = await page.ev(`HHpro.App.current.view`);
+        await page.ev(`history.forward()`);
+        await sleep(600);
+        const fwd = await page.ev(`HHpro.App.current.view`);
+        errs = page.takeErrors();
+        back === 'main' && fwd === 'calculators' && !errs.length
+            ? pass('browser Back / Forward move between pages', 'calculators -> main -> calculators')
+            : fail('browser Back / Forward move between pages', errs[0] || `back -> ${back}, forward -> ${fwd}`);
+        await page.ev(`HHpro.App.showView('main')`);
+    } catch (e) { fail('browser Back / Forward move between pages', e.message); }
 }
 
 // ------------------------------------------------------------------ 3. products

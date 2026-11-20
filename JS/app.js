@@ -16,16 +16,56 @@
         return document.getElementById('app-root');
     }
 
+    // Browser history: every page change is a history entry, so the
+    // browser's Back / Forward buttons step through HHpro's pages instead
+    // of leaving the site (Back from the first page used to land on the
+    // Cloudflare Access sign-in page). Re-rendering the page already
+    // showing (e.g. project_view after an edit) replaces its entry rather
+    // than stacking duplicates. The URL itself doesn't change.
+    function sameEntry(a, b) {
+        return !!(a && b && a.view === b.view &&
+                  JSON.stringify(a.params || {}) === JSON.stringify(b.params || {}));
+    }
+
+    function record(entry) {
+        var state = { hhpro: entry };
+        var replace = !history.state || !history.state.hhpro ||
+                      sameEntry(history.state.hhpro, entry);
+        try {
+            if (replace) history.replaceState(state, '');
+            else history.pushState(state, '');
+        } catch (e) {
+            // params that can't be stored (shouldn't happen - all plain data)
+            try { history[replace ? 'replaceState' : 'pushState']({ hhpro: { view: entry.view, params: {} } }, ''); }
+            catch (e2) { /* history unavailable - navigation still works */ }
+        }
+    }
+
+    function render(viewName, params, fromHistory) {
+        var view = (HHpro.Views || {})[viewName];
+        if (!view || typeof view.render !== 'function') {
+            console.error('HHpro.App: unknown view "' + viewName + '"');
+            return;
+        }
+        // Remembered for the Feedback button's page context (feedback.js)
+        HHpro.App.current = { view: viewName, params: params || {} };
+        if (!fromHistory) record(HHpro.App.current);
+        view.render(root(), params || {});
+    }
+
+    window.addEventListener('popstate', function (e) {
+        var entry = e.state && e.state.hhpro;
+        if (!entry) return;
+        // A dialog left open would float over the page Back opens.
+        Array.prototype.forEach.call(document.querySelectorAll('.modal-backdrop'), function (el) {
+            el.parentNode.removeChild(el);
+        });
+        render(entry.view, entry.params || {}, true);
+    });
+
     HHpro.App = {
         showView: function (viewName, params) {
-            var view = (HHpro.Views || {})[viewName];
-            if (!view || typeof view.render !== 'function') {
-                console.error('HHpro.App: unknown view "' + viewName + '"');
-                return;
-            }
-            // Remembered for the Feedback button's page context (feedback.js)
-            HHpro.App.current = { view: viewName, params: params || {} };
-            view.render(root(), params || {});
+            render(viewName, params);
         }
     };
 
